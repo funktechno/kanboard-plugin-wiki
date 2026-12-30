@@ -25,6 +25,7 @@ class WikiMarkdown extends Markdown
 
     public function __construct(Container $container, $isPublicLink, $projectId = 0)
     {
+        // Kanboard < 1.2.59 takes two arguments and ignores the third
         parent::__construct($container, $isPublicLink, $projectId);
         $this->wikiContainer = $container;
         $this->wikiIsPublicLink = $isPublicLink;

@@ -10,14 +10,9 @@ use Kanboard\Helper\TextHelper;
  */
 class WikiTextHelper extends TextHelper
 {
-    /**
-     * @param  string  $text
-     * @param  boolean $isPublicLink
-     * @param  integer $projectId    Kanboard >= 1.2.59 only links public #<id> tasks of this project; older versions ignore it
-     * @return string
-     */
     public function markdown($text, $isPublicLink = false, $projectId = 0)
     {
+        // $projectId: Kanboard >= 1.2.59 links public task references only within this project
         $parser = new WikiMarkdown($this->container, $isPublicLink, $projectId);
         $parser->setSafeMode(true);
         $parser->setMarkupEscaped(MARKDOWN_ESCAPE_HTML);

@@ -2,12 +2,12 @@
 
 ## Unreleased
 
-* contributors: @lastlink
+* contributors: @szjozsef, @lastlink
 
 ---
 
 ### Fixes:
-* Kanboard 1.2.59 and later: pages with markdown no longer stop with a fatal error (`WikiTextHelper::markdown()` must be compatible with `TextHelper::markdown()`)
+* Kanboard 1.2.59 and later: pages with markdown no longer stop with a fatal error (`WikiTextHelper::markdown()` must be compatible with `TextHelper::markdown()`) (#136)
 * Kanboard 1.2.59 and later: public wiki pages keep their links to tasks (`#123`) of the same project
 
 ### Tests:
