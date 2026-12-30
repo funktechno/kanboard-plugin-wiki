@@ -1,5 +1,21 @@
 # Changelog
 
+## Unreleased
+
+* contributors: @szjozsef, @lastlink
+
+---
+
+### Fixes:
+* Kanboard 1.2.59 and later: pages with markdown no longer stop with a fatal error (`WikiTextHelper::markdown()` must be compatible with `TextHelper::markdown()`) (#136)
+* Kanboard 1.2.59 and later: public wiki pages keep their links to tasks (`#123`) of the same project
+
+### Tests:
+* The unit tests run on Kanboard 1.2.46 (the oldest supported version), 1.2.60 and the development branch
+* New tests for the text helper, creating, editing and removing pages, editions, page order, attachments, settings, the API and access by role
+
+## Version 0.5.2
+
 * contributors: @lastlink
 
 ---

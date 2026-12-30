@@ -91,7 +91,7 @@
         <h2><?=t('Content')?></h2>
     </div>
     <article class="markdown">
-        <?=$this->text->markdown($wikipage['content'], $not_editable)?>
+        <?=$this->text->markdown($wikipage['content'], $not_editable, $project['id'])?>
     </article>
 <?php endif?>
 
