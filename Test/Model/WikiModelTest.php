@@ -195,6 +195,52 @@ class WikiModelTest extends Base
         $this->assertEquals(json_encode($expectedResult), json_encode($result));
     }
         */
+    public function testUpdatePageAsksForANewPositionOnlyWhenTheParentChanges()
+    {
+        $projectModel = new ProjectModel($this->container);
+        $this->assertEquals(1, $projectModel->create(array('name' => 'UnitTest')));
+        foreach (array('One', 'Two', 'Three') as $i => $title) {
+            $this->assertEquals($i + 1, $this->wikiModel->createpage(1, $title, 'content'));
+        }
+
+        $this->wikiModel->updatepage(array('id' => 1, 'title' => 'One', 'content' => 'changed'), 2);
+        $changed = $this->wikiModel->getWikipage(1);
+        $this->wikiModel->updatepage(array('id' => 1, 'title' => 'One', 'content' => 'changed', 'parent_id' => 2), 3);
+        $moved = $this->wikiModel->getWikipage(1);
+
+        $this->assertMultiple(
+            fn() => $this->assertSame('changed', $changed['content']),
+            fn() => $this->assertEquals(1, $changed['ordercolumn']),
+            fn() => $this->assertNull($changed['parent_id']),
+            fn() => $this->assertEquals(2, $moved['parent_id']),
+            fn() => $this->assertEquals(4, $moved['ordercolumn']),
+            fn() => $this->assertSame(array('Two', 'Three'), array_column($this->wikiModel->getWikiPagesByParentId(1, null), 'title')),
+        );
+    }
+
+    public function testPageChangesDispatchEvents()
+    {
+        $projectModel = new ProjectModel($this->container);
+        $this->assertEquals(1, $projectModel->create(array('name' => 'UnitTest')));
+
+        $events = array();
+        foreach (array(WikiModel::EVENT_CREATE, WikiModel::EVENT_UPDATE, WikiModel::EVENT_DELETE) as $name) {
+            $this->container['dispatcher']->addListener($name, function ($event) use ($name, &$events) {
+                $events[] = array($name, $event['wiki']['title'], (int) $event['project']['id']);
+            });
+        }
+
+        $wiki_id = $this->wikiModel->createpage(1, 'Runbook', 'content');
+        $this->wikiModel->updatepage(array('id' => $wiki_id, 'title' => 'Runbook', 'content' => 'changed'), 2);
+        $this->assertTrue($this->wikiModel->removepage($wiki_id));
+
+        $this->assertSame(array(
+            array(WikiModel::EVENT_CREATE, 'Runbook', 1),
+            array(WikiModel::EVENT_UPDATE, 'Runbook', 1),
+            array(WikiModel::EVENT_DELETE, 'Runbook', 1),
+        ), $events);
+    }
+
     public function testGetSuggestions()
     {
         $projectModel = new ProjectModel($this->container);

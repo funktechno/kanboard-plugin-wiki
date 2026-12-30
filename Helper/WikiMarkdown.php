@@ -23,9 +23,9 @@ class WikiMarkdown extends Markdown
     private $wikiUrlCache = array();
     private $inImage = false;
 
-    public function __construct(Container $container, $isPublicLink)
+    public function __construct(Container $container, $isPublicLink, $projectId = 0)
     {
-        parent::__construct($container, $isPublicLink);
+        parent::__construct($container, $isPublicLink, $projectId);
         $this->wikiContainer = $container;
         $this->wikiIsPublicLink = $isPublicLink;
         $this->InlineTypes['w'][] = 'WikiReference';

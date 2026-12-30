@@ -57,4 +57,48 @@ class WikiHelperTest extends Base
             fn() => $this->assertStringNotContainsString('<b>x</b>', $htmlResult),
         );
     }
+
+    /**
+     * Page 1 with subpage 2, which has subpage 3; page 4 beside page 1
+     */
+    private function tree()
+    {
+        $page = fn($id, $parent_id, array $children) => array(
+            'id' => $id, 'title' => 'Page ' . $id, 'parent_id' => $parent_id, 'ordercolumn' => 1, 'children' => $children,
+        );
+
+        return array($page(1, null, array($page(2, 1, array($page(3, 2, array()))))), $page(4, null, array()));
+    }
+
+    public function testRenderChildrenOnAPublicPageIsReadOnly(){
+        $helper = new WikiHelper($this->container);
+        $project = array('id' => 1, 'token' => 'abc');
+        $editable = $helper->renderChildren($this->tree(), 0, $project, 3, false);
+        $public = $helper->renderChildren($this->tree(), 0, $project, 3, true);
+
+        $this->assertMultiple(
+            fn() => $this->assertStringContainsString('action=edit', $editable),
+            fn() => $this->assertStringContainsString('action=confirm', $editable),
+            fn() => $this->assertStringNotContainsString('action=edit', $public),
+            fn() => $this->assertStringNotContainsString('action=confirm', $public),
+            fn() => $this->assertStringNotContainsString('sortable-handle', $public),
+            fn() => $this->assertSame(4, substr_count($public, 'action=detail_readonly&amp;plugin=wiki&amp;token=abc')),
+            fn() => $this->assertStringContainsString('<li class="wikipage selected" data-project-id="1" data-page-id="3"', $public),
+        );
+    }
+
+    public function testGenerateIndentedChildren(){
+        $helper = new WikiHelper($this->container);
+        $parents = $helper->generateIndentedChildren($this->tree(), false, 0, 2);
+        $all = $helper->generateIndentedChildren($this->tree());
+        $subpages = $helper->generateIndentedChildren($this->tree(), false, 1, 0, -1, true);
+
+        $this->assertMultiple(
+            // a page cannot be moved below itself, so its whole subtree is left out
+            fn() => $this->assertSame(array('', 1, 4), array_keys($parents)),
+            fn() => $this->assertSame(array('', 1, 2, 3, 4), array_keys($all)),
+            fn() => $this->assertGreaterThan(substr_count($all[1], '&nbsp;'), substr_count($all[2], '&nbsp;')),
+            fn() => $this->assertSame(array(2), array_keys($subpages)),
+        );
+    }
 }

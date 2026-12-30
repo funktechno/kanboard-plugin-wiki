@@ -448,26 +448,26 @@ Page and file IDs are resolved server-side to their project before authorization
 
 All commands run from the plugin folder and only need Docker.
 
-**Unit tests** (same as the SQLite job in `.github/workflows/tests.yaml`):
+**Unit tests** (same as the SQLite job in `.github/workflows/tests.yaml`, which also runs `v1.2.46`, the oldest supported version; change the tag to run that one):
 
 Bash / Git Bash:
 
 ```bash
 docker run --rm --mount "type=bind,source=${PWD},target=/plugin,readonly" composer:2 sh -c '
-  git clone -q --depth 1 -b v1.2.57 https://github.com/kanboard/kanboard /k && cd /k &&
+  git clone -q --depth 1 -b v1.2.60 https://github.com/kanboard/kanboard /k && cd /k &&
   mkdir -p plugins/Wiki && cp -r /plugin/. plugins/Wiki/ &&
   composer install -q --no-progress --ignore-platform-reqs &&
-  ./vendor/bin/phpunit -c tests/units.sqlite.xml plugins/Wiki/Test/'
+  ./vendor/bin/phpunit --bootstrap plugins/Wiki/Test/bootstrap.php -c tests/units.sqlite.xml plugins/Wiki/Test/'
 ```
 
 PowerShell:
 
 ```powershell
 docker run --rm --mount "type=bind,source=${PWD},target=/plugin,readonly" composer:2 sh -c '
-  git clone -q --depth 1 -b v1.2.57 https://github.com/kanboard/kanboard /k && cd /k &&
+  git clone -q --depth 1 -b v1.2.60 https://github.com/kanboard/kanboard /k && cd /k &&
   mkdir -p plugins/Wiki && cp -r /plugin/. plugins/Wiki/ &&
   composer install -q --no-progress --ignore-platform-reqs &&
-  ./vendor/bin/phpunit -c tests/units.sqlite.xml plugins/Wiki/Test/'
+  ./vendor/bin/phpunit --bootstrap plugins/Wiki/Test/bootstrap.php -c tests/units.sqlite.xml plugins/Wiki/Test/'
 ```
 
 If it fails with `Could not resolve host: github.com`, Docker cannot use your DNS server. Add `--dns 1.1.1.1` after `docker run --rm`.

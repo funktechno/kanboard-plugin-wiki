@@ -2,6 +2,7 @@
 
 require_once 'tests/units/Base.php';
 require_once __DIR__ . '/../AssertMultipleTrait.php';
+require_once __DIR__ . '/../ControllerTestTrait.php';
 
 use KanboardTests\units\Base;
 use Kanboard\Auth\DatabaseAuth;
@@ -13,6 +14,7 @@ use Kanboard\Plugin\Wiki\Api\Procedure\WikiPageProcedure;
 class WikiPageProcedureTest extends Base
 {
     use AssertMultipleTrait;
+    use ControllerTestTrait;
 
     private $procedure;
     private $projectModel;
@@ -31,6 +33,23 @@ class WikiPageProcedureTest extends Base
 
         $this->procedure = new WikiPageProcedure($this->container);
         $this->projectModel = new ProjectModel($this->container);
+    }
+
+    protected function tearDown(): void
+    {
+        $this->removeStorage();
+        parent::tearDown();
+    }
+
+    /**
+     * Projects and users of ControllerTestTrait, with the API methods and their roles registered
+     */
+    private function setUpApiProjects()
+    {
+        $this->container['api'] = new \JsonRPC\Server('{}');
+        $plugin = new \Kanboard\Plugin\Wiki\Plugin($this->container);
+        $plugin->initialize();
+        $this->setUpProjects();
     }
 
     public function testCreateReadUpdateAndConflictResponses()
@@ -92,6 +111,112 @@ class WikiPageProcedureTest extends Base
             fn() => $this->assertTrue($revisions['ok']),
             fn() => $this->assertEquals(1, $revisions['data']['pagination']['total']),
         );
+    }
+
+    public function testArchiveAndRestorePage()
+    {
+        $this->setUpApiProjects();
+        $page = $this->procedure->createWikiPage(1, array('title' => 'Runbook', 'content' => 'x'))['data'];
+
+        $archived = $this->procedure->archiveWikiPage($page['id'], $page['revision']);
+        $hidden = $this->procedure->getWikiPages(1);
+        $listed = $this->procedure->getWikiPages(1, array('include_archived' => true));
+        $restored = $this->procedure->restoreWikiPage($page['id'], $archived['data']['revision']);
+
+        $this->assertMultiple(
+            fn() => $this->assertTrue($archived['data']['archived']),
+            fn() => $this->assertSame(0, $hidden['data']['pagination']['total']),
+            fn() => $this->assertSame(1, $listed['data']['pagination']['total']),
+            fn() => $this->assertFalse($restored['data']['archived']),
+            fn() => $this->assertSame(1, $this->procedure->getWikiPages(1)['data']['pagination']['total']),
+        );
+    }
+
+    public function testRestoreRevision()
+    {
+        $this->setUpApiProjects();
+        $page = $this->procedure->createWikiPage(1, array('title' => 'Runbook', 'content' => 'First'))['data'];
+        $this->procedure->updateWikiPage($page['id'], 1, array('content' => 'Second'));
+
+        $missing = $this->procedure->restoreWikiPageRevision($page['id'], 2, 9);
+        $stale = $this->procedure->restoreWikiPageRevision($page['id'], 1, 1);
+        $restored = $this->procedure->restoreWikiPageRevision($page['id'], 2, 1);
+
+        $this->assertMultiple(
+            fn() => $this->assertSame('not_found', $missing['error']['code']),
+            fn() => $this->assertSame('revision_conflict', $stale['error']['code']),
+            fn() => $this->assertSame('First', $restored['data']['content']),
+            fn() => $this->assertSame(3, $restored['data']['revision']),
+        );
+    }
+
+    public function testInvalidPagesAreRejected()
+    {
+        $this->setUpApiProjects();
+        $invalid = array(
+            array('content' => 'no title'),
+            array('title' => '  ', 'content' => 'x'),
+            array('title' => str_repeat('x', 256), 'content' => 'x'),
+            array('title' => 'Runbook', 'content' => array('x')),
+        );
+
+        foreach ($invalid as $page) {
+            $this->assertSame('validation_failed', $this->procedure->createWikiPage(1, $page)['error']['code']);
+        }
+        $this->assertSame('not_found', $this->procedure->createWikiPage(99, array('title' => 'x', 'content' => 'x'))['error']['code']);
+        $this->assertSame(0, $this->procedure->getWikiPages(1)['data']['pagination']['total']);
+    }
+
+    public function testFileUploadDownloadAndRemove()
+    {
+        $this->setUpApiProjects();
+        $this->useStorage();
+        $page = $this->procedure->createWikiPage(1, array('title' => 'Runbook', 'content' => 'x'))['data'];
+
+        $file = $this->procedure->createWikiPageFile($page['id'], '../../notes.txt', base64_encode('Some notes'))['data'];
+        $listed = $this->procedure->getWikiPageFiles($page['id']);
+        $downloaded = $this->procedure->downloadWikiPageFile($file['id']);
+        $invalid = $this->procedure->createWikiPageFile($page['id'], 'notes.txt', 'not base64!');
+        $removed = $this->procedure->removeWikiPageFile($file['id']);
+
+        $this->assertMultiple(
+            fn() => $this->assertSame('notes.txt', $file['name']),
+            fn() => $this->assertSame(array('notes.txt'), array_column($listed['data']['files'], 'name')),
+            fn() => $this->assertSame('Some notes', base64_decode($downloaded['data']['blob'])),
+            fn() => $this->assertSame('validation_failed', $invalid['error']['code']),
+            fn() => $this->assertTrue($removed['ok']),
+            fn() => $this->assertSame('not_found', $this->procedure->downloadWikiPageFile($file['id'])['error']['code']),
+        );
+    }
+
+    public function testAccessByProjectRole()
+    {
+        $this->setUpApiProjects();
+        $page = $this->procedure->createWikiPage(1, array('title' => 'Runbook', 'content' => 'First'))['data'];
+        $id = $page['id'];
+        $writes = array(
+            fn() => $this->procedure->updateWikiPage($id, 1, array('content' => 'Changed')),
+            fn() => $this->procedure->archiveWikiPage($id, 1),
+            fn() => $this->procedure->restoreWikiPageRevision($id, 1, 1),
+            fn() => $this->procedure->createWikiPageFile($id, 'a.txt', base64_encode('a')),
+        );
+
+        $this->loginAs($this->viewer);
+        $this->assertSame('First', $this->procedure->getWikiPage($id)['data']['content']);
+        $this->assertTrue($this->procedure->getWikiPageRevisions($id)['ok']);
+        foreach ($writes as $write) {
+            $this->assertSame('not_found', $write()['error']['code']);
+        }
+
+        $this->loginAs($this->outsider);
+        $this->assertSame('not_found', $this->procedure->getWikiPage($id)['error']['code']);
+        $this->assertSame('not_found', $this->procedure->getWikiPageRevisions($id)['error']['code']);
+        foreach ($writes as $write) {
+            $this->assertSame('not_found', $write()['error']['code']);
+        }
+
+        $this->expectException('JsonRPC\Exception\AccessDeniedException');
+        $this->procedure->getWikiPages(1);
     }
 
     public function testJsonRpcRegistrationExposesOnlyPublicWikiProcedures()
