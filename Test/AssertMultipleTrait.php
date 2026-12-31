@@ -23,7 +23,9 @@ trait AssertMultipleTrait
             } catch (\Throwable $e) {
                 $line = $check instanceof \Closure ? ' (line ' . (new \ReflectionFunction($check))->getStartLine() . ')' : '';
                 $type = $e instanceof \PHPUnit\Framework\AssertionFailedError ? '' : get_class($e) . ': ';
-                $failures[] = '#' . ($i + 1) . $line . ' ' . $type . $e->getMessage();
+                // For texts and arrays the message only says that they differ.
+                $compared = $e instanceof \PHPUnit\Framework\ExpectationFailedException ? $e->getComparisonFailure() : null;
+                $failures[] = '#' . ($i + 1) . $line . ' ' . $type . $e->getMessage() . ($compared ? $compared->getDiff() : '');
             }
         }
 
