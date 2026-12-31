@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## Version 0.5.3
 
 * contributors: @szjozsef, @lastlink
 
